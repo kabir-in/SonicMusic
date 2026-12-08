@@ -1,0 +1,7 @@
+.gradle/
+**/build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+/SonicMusic-UI-Polish-v2/
