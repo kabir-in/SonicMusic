@@ -16,6 +16,21 @@ android {
         versionName '1.0'
     }
 
+    signingConfigs {
+        debugConfig {
+            storeFile file("${rootDir}/debug.keystore")
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debugConfig
+        }
+    }
+
     buildFeatures {
         compose true
     }
@@ -27,6 +42,12 @@ android {
 
     kotlinOptions {
         jvmTarget = '17'
+    }
+
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+        }
     }
 }
 
@@ -42,4 +63,8 @@ dependencies {
     implementation 'androidx.media3:media3-ui:1.8.0'
 
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.9.2'
+
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'androidx.test:core-ktx:1.6.1'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
 }

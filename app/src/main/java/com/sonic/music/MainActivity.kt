@@ -1,325 +1,1478 @@
 package com.sonic.music
 
 import android.Manifest
-import android.content.ContentResolver
-import android.content.ContentUris
+import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
-import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.os.Bundle
-import android.provider.MediaStore
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
-import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.session.MediaSession
-import kotlinx.coroutines.Dispatchers
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.sonic.music.data.LibraryRepository
+import com.sonic.music.model.LibraryTab
+import com.sonic.music.model.Song
+import com.sonic.music.model.SortMode
+import com.sonic.music.model.UserPlaylist
+import com.sonic.music.ui.PendingPermissionRequest
+import com.sonic.music.ui.SonicMusicViewModel
+import com.sonic.music.ui.SonicUiState
+import com.sonic.music.ui.components.AboutSonicDialog
+import com.sonic.music.ui.components.CollectionRow
+import com.sonic.music.ui.components.DeleteSongConfirmDialog
+import com.sonic.music.ui.components.EditSongDetailsDialog
+import com.sonic.music.ui.components.EmptyCard
+import com.sonic.music.ui.components.MiniPlayer
+import com.sonic.music.ui.components.NowPlayingDialog
+import com.sonic.music.ui.components.PlaylistNameDialog
+import com.sonic.music.ui.components.PlaylistPickerDialog
+import com.sonic.music.ui.components.QueueDialog
+import com.sonic.music.ui.components.SongDetailsDialog
+import com.sonic.music.ui.components.SongRow
+import com.sonic.music.ui.components.SonicIcons
+import com.sonic.music.ui.theme.SonicMusicTheme
+import com.sonic.music.ui.theme.SonicPalette
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import java.util.Locale
-
-private val SonicRed = Color(0xFFE51B23)
-private data class Palette(val bg: Color, val panel: Color, val raised: Color, val text: Color, val muted: Color, val accent: Color, val line: Color)
-private val DarkPalette = Palette(Color(0xFF111318), Color(0xFF1B1E25), Color(0xFF252A33), Color(0xFFF7F7F8), Color(0xFFAEB3BD), SonicRed, Color(0xFF343943))
-private val LightPalette = Palette(Color(0xFFF5F6F8), Color(0xFFFFFFFF), Color(0xFFEBEDF1), Color(0xFF17191E), Color(0xFF6D737D), SonicRed, Color(0xFFDDE0E6))
-
-private data class Song(val id: Long, val title: String, val artist: String, val album: String, val duration: Long, val uri: android.net.Uri, val folder: String)
-private enum class LibraryTab(val label: String) { TRACKS("Tracks"), PLAYLISTS("Playlists"), ALBUMS("Albums"), ARTISTS("Artists"), FOLDERS("Folders") }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { SonicMusicScreen(contentResolver) }
+        enableEdgeToEdge()
+        val viewModel = ViewModelProvider(this)[SonicMusicViewModel::class.java]
+        setContent {
+            SonicMusicScreen(viewModel = viewModel)
+        }
     }
 }
 
 @Composable
-private fun SonicMusicScreen(resolver: ContentResolver) {
+fun SonicMusicScreen(viewModel: SonicMusicViewModel) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("sonic_settings", Context.MODE_PRIVATE) }
-    var dark by remember { mutableStateOf(prefs.getBoolean("dark_theme", true)) }
-    val p = if (dark) DarkPalette else LightPalette
-    var permitted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, audioPermission()) == PackageManager.PERMISSION_GRANTED) }
-    var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
-    var search by remember { mutableStateOf("") }
-    var tab by remember { mutableStateOf(LibraryTab.TRACKS) }
-    var current by remember { mutableStateOf<Song?>(null) }
-    var playing by remember { mutableStateOf(false) }
-    var position by remember { mutableLongStateOf(0L) }
-    var duration by remember { mutableLongStateOf(0L) }
-    var loading by remember { mutableStateOf(false) }
-    var scanKey by remember { mutableIntStateOf(0) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var sortMenu by remember { mutableStateOf(false) }
-    var sortMode by remember { mutableStateOf("Name") }
-    var songMenu by remember { mutableStateOf<Song?>(null) }
-    var selectedAlbum by remember { mutableStateOf<String?>(null) }
-    var selectedArtist by remember { mutableStateOf<String?>(null) }
-    var selectedFolder by remember { mutableStateOf<String?>(null) }
-    var showNowPlaying by remember { mutableStateOf(false) }
-    var favorites by remember { mutableStateOf(prefs.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val uiState by viewModel.uiState.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
 
-    val player = remember { ExoPlayer.Builder(context).build() }
-    DisposableEffect(player) {
-        val session = MediaSession.Builder(context, player).build()
-        val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                current = songs.firstOrNull { it.id.toString() == mediaItem?.mediaId }
-                duration = player.duration.coerceAtLeast(0L)
-            }
-        }
-        player.addListener(listener)
-        onDispose { player.removeListener(listener); session.release(); player.release() }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+    var songMenuTarget by remember { mutableStateOf<Song?>(null) }
+    var playlistMenuTarget by remember { mutableStateOf<UserPlaylist?>(null) }
+    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var pendingSongForNewPlaylist by remember { mutableStateOf<Song?>(null) }
+    var renamePlaylistTarget by remember { mutableStateOf<UserPlaylist?>(null) }
+    var deletePlaylistTarget by remember { mutableStateOf<UserPlaylist?>(null) }
+    var showAboutDialog by remember { mutableStateOf(false) }
+
+    val appVersion = remember(context) {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull()
     }
 
-    val permissionRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        permitted = it
-        if (!it) error = "Music access is required to scan audio files on this phone."
+    val audioPerm = audioPermission()
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val audioGranted = results[audioPerm] == true || hasAudioPermission(context)
+        viewModel.updatePermission(
+            granted = audioGranted,
+            errorMessage = if (!audioGranted) {
+                "Music access is required to scan audio files on this phone."
+            } else null
+        )
     }
 
-    LaunchedEffect(permitted, scanKey) {
-        if (permitted) {
-            loading = true; error = null
-            try { songs = withContext(Dispatchers.IO) { scanSongs(resolver) } }
-            catch (e: Exception) { error = e.localizedMessage ?: "Could not scan music." }
-            finally { loading = false }
+    val intentSenderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val granted = result.resultCode == Activity.RESULT_OK
+        when (uiState.pendingPermissionRequest) {
+            is PendingPermissionRequest.WriteMetadata ->
+                viewModel.onWritePermissionResult(granted, hasLegacyWritePermission(context))
+            is PendingPermissionRequest.DeleteSong ->
+                viewModel.onDeletePermissionResult(granted)
+            null -> Unit
         }
     }
-    LaunchedEffect(player) {
-        while (true) { if (player.isPlaying) { position = player.currentPosition.coerceAtLeast(0L); duration = player.duration.coerceAtLeast(0L) }; delay(400) }
-    }
 
-    val sortedSongs = remember(songs, sortMode) {
-        when (sortMode) { "Artist" -> songs.sortedBy { it.artist.lowercase() }; "Duration" -> songs.sortedByDescending { it.duration }; "Recently added" -> songs.sortedByDescending { it.id }; else -> songs.sortedBy { it.title.lowercase() } }
-    }
-    val shown = remember(sortedSongs, search, tab, favorites, selectedAlbum, selectedArtist, selectedFolder) {
-        var list = when (tab) {
-            LibraryTab.PLAYLISTS -> sortedSongs.filter { favorites.contains(it.id.toString()) }
-            LibraryTab.ALBUMS -> sortedSongs.filter { selectedAlbum == null || it.album == selectedAlbum }
-            LibraryTab.ARTISTS -> sortedSongs.filter { selectedArtist == null || it.artist == selectedArtist }
-            LibraryTab.FOLDERS -> sortedSongs.filter { selectedFolder == null || it.folder == selectedFolder }
-            else -> sortedSongs
+    val legacyWritePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        when (uiState.pendingPermissionRequest) {
+            is PendingPermissionRequest.WriteMetadata ->
+                viewModel.onWritePermissionResult(granted, granted)
+            is PendingPermissionRequest.DeleteSong ->
+                viewModel.onDeletePermissionResult(granted)
+            null -> Unit
         }
-        if (search.isNotBlank()) list = list.filter { it.title.contains(search, true) || it.artist.contains(search, true) || it.album.contains(search, true) || it.folder.contains(search, true) }
-        list
     }
 
-    fun playSong(song: Song) {
-        val index = songs.indexOfFirst { it.id == song.id }
-        if (index < 0) return
-        val queue = songs.map { s -> MediaItem.Builder().setMediaId(s.id.toString()).setUri(s.uri).setMediaMetadata(MediaMetadata.Builder().setTitle(s.title).setArtist(s.artist).setAlbumTitle(s.album).build()).build() }
-        player.setMediaItems(queue, index, 0L); player.prepare(); player.play(); current = song; position = 0L
+    LaunchedEffect(uiState.pendingPermissionRequest) {
+        when (val req = uiState.pendingPermissionRequest) {
+            is PendingPermissionRequest.WriteMetadata -> {
+                val sender = req.intentSender
+                if (sender != null) {
+                    intentSenderLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                } else {
+                    legacyWritePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                }
+            }
+            is PendingPermissionRequest.DeleteSong -> {
+                val sender = req.intentSender
+                if (sender != null) {
+                    intentSenderLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                } else {
+                    legacyWritePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                }
+            }
+            null -> Unit
+        }
     }
-    fun saveFavorites(next: Set<String>) { favorites = next; prefs.edit().putStringSet("favorites", next).apply() }
 
-    MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = SonicRed, background = p.bg, surface = p.panel, onSurface = p.text) else lightColorScheme(primary = SonicRed, background = p.bg, surface = p.panel, onSurface = p.text)) {
-        Column(Modifier.fillMaxSize().background(p.bg).statusBarsPadding().navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(R.drawable.sonic_logo), contentDescription = "Sonic logo", modifier = Modifier.size(42.dp))
-                    Spacer(Modifier.width(10.dp)); Text("SONIC", color = p.text, fontWeight = FontWeight.Black, letterSpacing = 4.sp, fontSize = 19.sp)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { scanKey++ }) { Text("Refresh", color = p.accent) }
-                    TextButton(onClick = { dark = !dark; prefs.edit().putBoolean("dark_theme", dark).apply() }) { Text(if (dark) "☼" else "☾", color = p.text, fontSize = 22.sp) }
-                }
-            }
-            Text("Your music. Your way.", color = p.text, fontSize = 27.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                LibraryTab.values().forEach { item ->
-                    Column(Modifier.clickable { tab = item; selectedAlbum = null; selectedArtist = null; selectedFolder = null }.padding(horizontal = 9.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(item.label, color = if (tab == item) p.text else p.muted, fontWeight = if (tab == item) FontWeight.Bold else FontWeight.Medium, fontSize = 14.sp)
-                        Spacer(Modifier.height(7.dp)); Box(Modifier.width(38.dp).height(3.dp).clip(CircleShape).background(if (tab == item) p.accent else Color.Transparent))
-                    }
-                }
-            }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Surface(color = p.panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
-                    Row(Modifier.padding(horizontal = 13.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("⌕", color = p.muted, fontSize = 22.sp); Spacer(Modifier.width(8.dp))
-                        BasicTextField(value = search, onValueChange = { search = it }, singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = p.text, fontSize = 14.sp), modifier = Modifier.weight(1f), decorationBox = { inner -> if (search.isEmpty()) Text("Search songs, artists, albums", color = p.muted, fontSize = 14.sp); inner() })
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
-                TextButton(onClick = { if (songs.isNotEmpty()) { val s = songs.shuffled().first(); playSong(s) } }) { Text("⤨", color = p.accent, fontSize = 22.sp) }
-                Box {
-                    TextButton(onClick = { sortMenu = true }) { Text("↕", color = p.text, fontSize = 22.sp) }
-                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                        listOf("Name", "Artist", "Duration", "Recently added").forEach { option -> DropdownMenuItem(text = { Text("Sort by $option") }, onClick = { sortMode = option; sortMenu = false }) }
-                    }
-                }
-            }
+    LaunchedEffect(Unit) {
+        viewModel.updatePermission(hasAudioPermission(context))
+    }
 
-            when {
-                !permitted -> EmptyCard(p, "Find your music", "Allow audio access so Sonic can scan music stored on your phone.", Modifier.padding(18.dp)) { permissionRequest.launch(audioPermission()) }
-                loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = p.accent) }
-                error != null -> EmptyCard(p, "Something went wrong", error!!, Modifier.padding(18.dp)) { scanKey++ }
-                songs.isEmpty() -> EmptyCard(p, "Your music starts here", "No local audio files found. Add music to your phone and refresh.", Modifier.padding(18.dp)) { scanKey++ }
-                tab == LibraryTab.ALBUMS && selectedAlbum == null -> {
-                    val albums = sortedSongs.map { it.album.ifBlank { "Unknown album" } }.distinct()
-                    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) { items(albums) { album -> CollectionRow(p, album, "${songs.count { it.album == album }} songs") { selectedAlbum = album } } }
-                }
-                tab == LibraryTab.ARTISTS && selectedArtist == null -> {
-                    val artists = sortedSongs.map { it.artist.ifBlank { "Unknown artist" } }.distinct()
-                    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) { items(artists) { artist -> CollectionRow(p, artist, "${songs.count { it.artist == artist }} songs") { selectedArtist = artist } } }
-                }
-                tab == LibraryTab.FOLDERS && selectedFolder == null -> {
-                    val folders = sortedSongs.map { it.folder }.distinct().sorted()
-                    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) { items(folders) { folder -> CollectionRow(p, folder.substringAfterLast('/'), folder) { selectedFolder = folder } } }
-                }
-                else -> {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(if (tab == LibraryTab.PLAYLISTS) "FAVOURITES" else "${shown.size} TRACKS", color = p.muted, fontSize = 11.sp, letterSpacing = 1.4.sp)
-                        if (selectedAlbum != null || selectedArtist != null || selectedFolder != null) TextButton(onClick = { selectedAlbum = null; selectedArtist = null; selectedFolder = null }) { Text("Back", color = p.accent) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> {
+                    viewModel.connectController()
+                    if (hasAudioPermission(context)) {
+                        viewModel.updatePermission(true)
                     }
-                    if (shown.isEmpty()) EmptyCard(p, "Nothing here yet", if (tab == LibraryTab.PLAYLISTS) "Add songs to favourites from the three-dot menu." else "No matching songs found.", Modifier.padding(18.dp)) {}
-                    else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        items(shown, key = { it.id }) { song ->
-                            SongRow(p, context, song, current?.id == song.id, onClick = { playSong(song) }, onMenu = { songMenu = song })
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    viewModel.disconnectController()
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    LaunchedEffect(uiState.isPlaying) {
+        while (uiState.isPlaying) {
+            viewModel.syncPosition()
+            delay(400L)
+        }
+    }
+
+    LaunchedEffect(uiState.statusMessage) {
+        val msg = uiState.statusMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        viewModel.clearStatusMessage()
+    }
+
+    BackHandler(
+        enabled = uiState.showNowPlaying ||
+            uiState.showQueue ||
+            uiState.deleteConfirmSong != null ||
+            uiState.editingSong != null ||
+            uiState.songDetails != null ||
+            uiState.playlistPickerSong != null ||
+            uiState.hasSubSelection
+    ) {
+        viewModel.handleSystemBack()
+    }
+
+    val sortedSongs = remember(uiState.songs, uiState.sortMode) {
+        SonicMusicViewModel.sortSongs(uiState.songs, uiState.sortMode)
+    }
+
+    val activeCollectionSongs = remember(
+        sortedSongs,
+        uiState.selectedTab,
+        uiState.selectedAlbum,
+        uiState.selectedArtist,
+        uiState.selectedFolder,
+        uiState.selectedPlaylistId,
+        uiState.favorites,
+        uiState.playlists
+    ) {
+        when (uiState.selectedTab) {
+            LibraryTab.PLAYLISTS -> {
+                when (val pid = uiState.selectedPlaylistId) {
+                    null -> emptyList()
+                    SonicMusicViewModel.FAVOURITES_PLAYLIST_ID ->
+                        sortedSongs.filter { uiState.favorites.contains(it.id) }
+                    else -> {
+                        val playlist = uiState.playlists.firstOrNull { it.id == pid }
+                        if (playlist == null) {
+                            emptyList()
+                        } else {
+                            val byId = sortedSongs.associateBy { it.id }
+                            playlist.songIds.mapNotNull { byId[it] }
                         }
                     }
                 }
             }
-            current?.let { song ->
-                MiniPlayer(p, context, song, playing, position, duration, onOpen = { showNowPlaying = true }, onToggle = { if (player.isPlaying) player.pause() else player.play() }, onNext = { player.seekToNextMediaItem() })
+            LibraryTab.ALBUMS -> sortedSongs.filter {
+                uiState.selectedAlbum == null ||
+                    it.album.ifBlank { "Unknown album" } == uiState.selectedAlbum
             }
-            Text("AD-FREE  •  OFFLINE  •  YOUR MUSIC", color = p.muted, fontSize = 10.sp, letterSpacing = 1.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 10.dp))
+            LibraryTab.ARTISTS -> sortedSongs.filter {
+                uiState.selectedArtist == null ||
+                    it.artist.ifBlank { "Unknown artist" } == uiState.selectedArtist
+            }
+            LibraryTab.FOLDERS -> sortedSongs.filter {
+                uiState.selectedFolder == null || it.folder == uiState.selectedFolder
+            }
+            LibraryTab.TRACKS -> sortedSongs
         }
+    }
 
-        songMenu?.let { song ->
-            var expanded by remember(song) { mutableStateOf(true) }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false; songMenu = null }) {
-                DropdownMenuItem(text = { Text(if (favorites.contains(song.id.toString())) "Remove from favourites" else "Add to favourites") }, onClick = { val id = song.id.toString(); saveFavorites(if (favorites.contains(id)) favorites - id else favorites + id); songMenu = null })
-                DropdownMenuItem(text = { Text("Play now") }, onClick = { playSong(song); songMenu = null })
-                DropdownMenuItem(text = { Text("Play next") }, onClick = { val item = MediaItem.fromUri(song.uri); val idx = (player.currentMediaItemIndex + 1).coerceAtLeast(0); if (player.mediaItemCount == 0) playSong(song) else player.addMediaItem(idx, item); songMenu = null })
-                DropdownMenuItem(text = { Text("Song details") }, onClick = { songMenu = null })
+    val visibleSongs = remember(activeCollectionSongs, uiState.searchQuery) {
+        SonicMusicViewModel.filterSongs(activeCollectionSongs, uiState.searchQuery)
+    }
+
+    SonicMusicTheme(darkTheme = uiState.darkTheme) { p ->
+        Scaffold(
+            containerColor = p.bg,
+            snackbarHost = { SnackbarHost(snackbarHostState) }
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(p.bg)
+                    .padding(innerPadding)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
+                // Header
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.sonic_logo),
+                            contentDescription = "About Sonic Music",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFFFEFEFE))
+                                .clickable { showAboutDialog = true }
+                                .testTag("header_logo_about_button")
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = "SONIC MUSIC",
+                            color = p.text,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 2.sp,
+                            fontSize = 18.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = {
+                                if (uiState.permitted) {
+                                    viewModel.refreshLibrary()
+                                } else {
+                                    permissionLauncher.launch(requiredPermissions())
+                                }
+                            },
+                            modifier = Modifier.testTag("refresh_library_button")
+                        ) {
+                            Icon(
+                                imageVector = SonicIcons.Refresh,
+                                contentDescription = "Refresh library",
+                                tint = p.accent
+                            )
+                        }
+                        IconButton(
+                            onClick = { viewModel.toggleTheme() },
+                            modifier = Modifier.testTag("toggle_theme_button")
+                        ) {
+                            Icon(
+                                imageVector = if (uiState.darkTheme) SonicIcons.Sun else SonicIcons.Moon,
+                                contentDescription = if (uiState.darkTheme) "Switch to light theme" else "Switch to dark theme",
+                                tint = p.text
+                            )
+                        }
+                    }
+                }
+
+                // Library Tabs
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LibraryTab.entries.forEach { item ->
+                        val selected = uiState.selectedTab == item
+                        Column(
+                            modifier = Modifier
+                                .clickable { viewModel.selectTab(item) }
+                                .padding(horizontal = 10.dp, vertical = 10.dp)
+                                .testTag("tab_${item.name.lowercase()}"),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = item.label,
+                                color = if (selected) p.text else p.muted,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 14.sp
+                            )
+                            Spacer(Modifier.height(7.dp))
+                            Box(
+                                Modifier
+                                    .width(38.dp)
+                                    .height(3.dp)
+                                    .clip(CircleShape)
+                                    .background(if (selected) p.accent else Color.Transparent)
+                            )
+                        }
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
+
+                // Search, Shuffle Play, Sort Bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = p.panel,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = SonicIcons.Search,
+                                contentDescription = null,
+                                tint = p.muted,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            val searchTextStyle = TextStyle(
+                                color = p.text,
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp
+                            )
+                            BasicTextField(
+                                value = uiState.searchQuery,
+                                onValueChange = { viewModel.setSearchQuery(it) },
+                                singleLine = true,
+                                cursorBrush = SolidColor(p.accent),
+                                textStyle = searchTextStyle,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("search_input"),
+                                decorationBox = { inner ->
+                                    Box(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        contentAlignment = Alignment.CenterStart
+                                    ) {
+                                        if (uiState.searchQuery.isEmpty()) {
+                                            Text(
+                                                text = "Search songs, artists, albums, folders",
+                                                style = searchTextStyle.copy(color = p.muted),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        inner()
+                                    }
+                                }
+                            )
+                            if (uiState.searchQuery.isNotEmpty()) {
+                                Icon(
+                                    imageVector = SonicIcons.Close,
+                                    contentDescription = "Clear search",
+                                    tint = p.muted,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clickable { viewModel.setSearchQuery("") }
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    IconButton(
+                        onClick = {
+                            val contextSongs = if (visibleSongs.isNotEmpty()) visibleSongs else sortedSongs
+                            viewModel.shufflePlay(contextSongs)
+                        },
+                        modifier = Modifier.testTag("shuffle_all_button")
+                    ) {
+                        Icon(
+                            imageVector = SonicIcons.Shuffle,
+                            contentDescription = "Shuffle play",
+                            tint = p.accent
+                        )
+                    }
+                    Box {
+                        IconButton(
+                            onClick = { sortMenuExpanded = true },
+                            modifier = Modifier.testTag("sort_button")
+                        ) {
+                            Icon(
+                                imageVector = SonicIcons.Sort,
+                                contentDescription = "Sort tracks",
+                                tint = p.text
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = sortMenuExpanded,
+                            onDismissRequest = { sortMenuExpanded = false }
+                        ) {
+                            SortMode.entries.forEach { option ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = if (uiState.sortMode == option) "✓ Sort by ${option.label}" else "Sort by ${option.label}",
+                                            fontWeight = if (uiState.sortMode == option) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
+                                    onClick = {
+                                        viewModel.setSortMode(option)
+                                        sortMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Main Content Area
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when {
+                        !uiState.permitted -> {
+                            EmptyCard(
+                                p = p,
+                                title = "Find your music",
+                                message = "Allow audio access so Sonic can scan music stored on your phone.",
+                                modifier = Modifier.padding(18.dp),
+                                actionLabel = "Grant audio access"
+                            ) {
+                                permissionLauncher.launch(requiredPermissions())
+                            }
+                        }
+                        uiState.loading -> {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = p.accent)
+                            }
+                        }
+                        uiState.error != null -> {
+                            EmptyCard(
+                                p = p,
+                                title = "Something went wrong",
+                                message = uiState.error!!,
+                                modifier = Modifier.padding(18.dp),
+                                actionLabel = "Try again"
+                            ) {
+                                viewModel.refreshLibrary()
+                            }
+                        }
+                        uiState.songs.isEmpty() -> {
+                            EmptyCard(
+                                p = p,
+                                title = "Your music starts here",
+                                message = "No local audio files found. Add music to your phone and refresh.",
+                                modifier = Modifier.padding(18.dp),
+                                actionLabel = "Refresh library"
+                            ) {
+                                viewModel.refreshLibrary()
+                            }
+                        }
+                        uiState.selectedTab == LibraryTab.PLAYLISTS && uiState.selectedPlaylistId == null -> {
+                            PlaylistsOverview(
+                                p = p,
+                                uiState = uiState,
+                                songs = sortedSongs,
+                                expandedMenuPlaylistId = playlistMenuTarget?.id,
+                                onOpenFavourites = {
+                                    viewModel.openPlaylist(SonicMusicViewModel.FAVOURITES_PLAYLIST_ID)
+                                },
+                                onOpenPlaylist = { viewModel.openPlaylist(it.id) },
+                                onCreatePlaylist = {
+                                    pendingSongForNewPlaylist = null
+                                    showCreatePlaylistDialog = true
+                                },
+                                onOpenPlaylistMenu = { playlistMenuTarget = it },
+                                onDismissPlaylistMenu = { playlistMenuTarget = null },
+                                onPlayPlaylist = { playlistSongs ->
+                                    if (playlistSongs.isNotEmpty()) {
+                                        viewModel.playSong(playlistSongs.first(), playlistSongs)
+                                    }
+                                    playlistMenuTarget = null
+                                },
+                                onShufflePlaylist = { playlistSongs ->
+                                    if (playlistSongs.isNotEmpty()) {
+                                        viewModel.shufflePlay(playlistSongs)
+                                    }
+                                    playlistMenuTarget = null
+                                },
+                                onRenamePlaylist = { playlist ->
+                                    renamePlaylistTarget = playlist
+                                    playlistMenuTarget = null
+                                },
+                                onDeletePlaylist = { playlist ->
+                                    deletePlaylistTarget = playlist
+                                    playlistMenuTarget = null
+                                }
+                            )
+                        }
+                        uiState.selectedTab == LibraryTab.ALBUMS && uiState.selectedAlbum == null -> {
+                            val albums = remember(sortedSongs, uiState.searchQuery) {
+                                sortedSongs
+                                    .map { it.album.ifBlank { "Unknown album" } }
+                                    .distinct()
+                                    .filter {
+                                        uiState.searchQuery.isBlank() ||
+                                            it.contains(uiState.searchQuery, ignoreCase = true)
+                                    }
+                            }
+                            if (albums.isEmpty()) {
+                                EmptyCard(
+                                    p = p,
+                                    title = "No matching albums",
+                                    message = "Try a different search term.",
+                                    modifier = Modifier.padding(18.dp),
+                                    showAction = false
+                                ) {}
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+                                ) {
+                                    items(albums, key = { it }) { album ->
+                                        val count = sortedSongs.count {
+                                            it.album.ifBlank { "Unknown album" } == album
+                                        }
+                                        CollectionRow(
+                                            p = p,
+                                            title = album,
+                                            subtitle = "$count ${if (count == 1) "song" else "songs"}",
+                                            icon = SonicIcons.Album,
+                                            onClick = { viewModel.openAlbum(album) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        uiState.selectedTab == LibraryTab.ARTISTS && uiState.selectedArtist == null -> {
+                            val artists = remember(sortedSongs, uiState.searchQuery) {
+                                sortedSongs
+                                    .map { it.artist.ifBlank { "Unknown artist" } }
+                                    .distinct()
+                                    .filter {
+                                        uiState.searchQuery.isBlank() ||
+                                            it.contains(uiState.searchQuery, ignoreCase = true)
+                                    }
+                            }
+                            if (artists.isEmpty()) {
+                                EmptyCard(
+                                    p = p,
+                                    title = "No matching artists",
+                                    message = "Try a different search term.",
+                                    modifier = Modifier.padding(18.dp),
+                                    showAction = false
+                                ) {}
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+                                ) {
+                                    items(artists, key = { it }) { artist ->
+                                        val count = sortedSongs.count {
+                                            it.artist.ifBlank { "Unknown artist" } == artist
+                                        }
+                                        CollectionRow(
+                                            p = p,
+                                            title = artist,
+                                            subtitle = "$count ${if (count == 1) "song" else "songs"}",
+                                            icon = SonicIcons.Person,
+                                            onClick = { viewModel.openArtist(artist) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        uiState.selectedTab == LibraryTab.FOLDERS && uiState.selectedFolder == null -> {
+                            FoldersBrowser(
+                                p = p,
+                                context = context,
+                                uiState = uiState,
+                                sortedSongs = sortedSongs,
+                                songMenuTargetId = songMenuTarget?.id,
+                                onToggleTreeMode = { viewModel.toggleFolderTreeMode() },
+                                onOpenFlatFolder = { viewModel.openFolder(it) },
+                                onEnterTreeNode = { viewModel.navigateToFolderTree(it) },
+                                onNavigateTreeUp = { viewModel.navigateFolderTreeUp() },
+                                onPlaySong = { song, list -> viewModel.playSong(song, list) },
+                                onShuffleSongs = { list -> viewModel.shufflePlay(list) },
+                                onSongMenu = { songMenuTarget = it },
+                                onDismissSongMenu = { songMenuTarget = null },
+                                songMenuContent = { song ->
+                                    SongOverflowMenuItems(
+                                        song = song,
+                                        uiState = uiState,
+                                        queueContext = sortedSongs,
+                                        viewModel = viewModel,
+                                        onDismiss = { songMenuTarget = null }
+                                    )
+                                }
+                            )
+                        }
+                        else -> {
+                            TrackListSection(
+                                p = p,
+                                context = context,
+                                uiState = uiState,
+                                visibleSongs = visibleSongs,
+                                songMenuTargetId = songMenuTarget?.id,
+                                onBack = { viewModel.clearSubSelection() },
+                                onPlaySong = { song -> viewModel.playSong(song, visibleSongs) },
+                                onShuffleContext = { viewModel.shufflePlay(visibleSongs) },
+                                onSongMenu = { songMenuTarget = it },
+                                onDismissSongMenu = { songMenuTarget = null },
+                                songMenuContent = { song ->
+                                    SongOverflowMenuItems(
+                                        song = song,
+                                        uiState = uiState,
+                                        queueContext = visibleSongs.ifEmpty { sortedSongs },
+                                        viewModel = viewModel,
+                                        onDismiss = { songMenuTarget = null }
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+
+                uiState.currentSong?.let { song ->
+                    Spacer(Modifier.height(6.dp))
+                    MiniPlayer(
+                        p = p,
+                        context = context,
+                        song = song,
+                        playing = uiState.isPlaying,
+                        position = uiState.positionMs,
+                        duration = uiState.durationMs,
+                        onOpen = { viewModel.setShowNowPlaying(true) },
+                        onToggle = { viewModel.togglePlayPause() },
+                        onNext = { viewModel.seekToNext() },
+                        onOpenQueue = { viewModel.setShowQueue(true) }
+                    )
+                }
+
+                Text(
+                    text = "AD-FREE  •  OFFLINE  •  YOUR MUSIC",
+                    color = p.muted,
+                    fontSize = 10.sp,
+                    letterSpacing = 1.sp,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(vertical = 8.dp)
+                )
             }
         }
-        if (showNowPlaying && current != null) {
-            androidx.compose.ui.window.Dialog(onDismissRequest = { showNowPlaying = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-                NowPlaying(p, context, current!!, playing, position, duration, onClose = { showNowPlaying = false }, onToggle = { if (player.isPlaying) player.pause() else player.play() }, onPrev = { player.seekToPreviousMediaItem() }, onNext = { player.seekToNextMediaItem() }, onSeek = { player.seekTo(it) })
+
+        if (showAboutDialog) {
+            AboutSonicDialog(
+                p = p,
+                versionName = appVersion,
+                onDismiss = { showAboutDialog = false }
+            )
+        }
+
+        if (uiState.showNowPlaying && uiState.currentSong != null) {
+            val activeSong = uiState.currentSong!!
+            NowPlayingDialog(
+                p = p,
+                context = context,
+                song = activeSong,
+                playing = uiState.isPlaying,
+                position = uiState.positionMs,
+                duration = uiState.durationMs,
+                shuffleEnabled = uiState.shuffleEnabled,
+                repeatMode = uiState.repeatMode,
+                isFavorite = uiState.favorites.contains(activeSong.id),
+                queueSize = uiState.queue.size,
+                onClose = { viewModel.setShowNowPlaying(false) },
+                onToggle = { viewModel.togglePlayPause() },
+                onPrev = { viewModel.seekToPrevious() },
+                onNext = { viewModel.seekToNext() },
+                onSeek = { viewModel.seekToPosition(it) },
+                onToggleShuffle = { viewModel.toggleShuffleMode() },
+                onCycleRepeat = { viewModel.cycleRepeatMode() },
+                onToggleFavorite = { viewModel.toggleFavorite(activeSong.id) },
+                onOpenQueue = { viewModel.setShowQueue(true) },
+                onOpenAddToPlaylist = { viewModel.openPlaylistPicker(activeSong) },
+                onOpenDetails = { viewModel.openSongDetails(activeSong) }
+            )
+        }
+
+        if (uiState.showQueue) {
+            QueueDialog(
+                p = p,
+                queue = uiState.queue,
+                currentIndex = uiState.currentQueueIndex,
+                shuffleEnabled = uiState.shuffleEnabled,
+                onDismiss = { viewModel.setShowQueue(false) },
+                onSelectIndex = { viewModel.skipToQueueIndex(it) },
+                onMoveItem = { from, to -> viewModel.moveQueueItem(from, to) },
+                onRemoveItem = { viewModel.removeFromQueue(it) },
+                onClearUpcoming = { viewModel.clearUpcomingQueue() }
+            )
+        }
+
+        uiState.songDetails?.let { details ->
+            SongDetailsDialog(
+                p = p,
+                details = details,
+                isFavorite = uiState.favorites.contains(details.song.id),
+                onDismiss = { viewModel.closeSongDetails() },
+                onPlay = { viewModel.playSong(details.song, visibleSongs.ifEmpty { sortedSongs }) },
+                onToggleFavorite = { viewModel.toggleFavorite(details.song.id) },
+                onAddToPlaylist = { viewModel.openPlaylistPicker(details.song) },
+                onEditDetails = { viewModel.startEditingSong(details.song) },
+                onDeleteSong = { viewModel.requestDeleteConfirmation(details.song) }
+            )
+        }
+
+        uiState.editingSong?.let { songToEdit ->
+            EditSongDetailsDialog(
+                p = p,
+                song = songToEdit,
+                isSaving = uiState.editSaving,
+                errorMessage = uiState.editError,
+                onSave = { title, artist, album ->
+                    viewModel.saveEditedSongDetails(
+                        song = songToEdit,
+                        newTitle = title,
+                        newArtist = artist,
+                        newAlbum = album,
+                        hasLegacyWritePermission = hasLegacyWritePermission(context)
+                    )
+                },
+                onDismiss = { viewModel.cancelEditingSong() }
+            )
+        }
+
+        uiState.deleteConfirmSong?.let { songToDelete ->
+            DeleteSongConfirmDialog(
+                p = p,
+                song = songToDelete,
+                onConfirmDelete = {
+                    viewModel.confirmDeleteSong(
+                        song = songToDelete,
+                        hasLegacyWritePermission = hasLegacyWritePermission(context)
+                    )
+                },
+                onDismiss = { viewModel.cancelDeleteConfirmation() }
+            )
+        }
+
+        uiState.playlistPickerSong?.let { targetSong ->
+            PlaylistPickerDialog(
+                p = p,
+                song = targetSong,
+                playlists = uiState.playlists,
+                isFavorite = uiState.favorites.contains(targetSong.id),
+                onToggleFavorite = { viewModel.toggleFavorite(targetSong.id) },
+                onSelectPlaylist = { playlistId ->
+                    viewModel.addSongToPlaylist(playlistId, targetSong)
+                },
+                onCreateNew = {
+                    viewModel.closePlaylistPicker()
+                    pendingSongForNewPlaylist = targetSong
+                    showCreatePlaylistDialog = true
+                },
+                onDismiss = { viewModel.closePlaylistPicker() }
+            )
+        }
+
+        if (showCreatePlaylistDialog) {
+            PlaylistNameDialog(
+                p = p,
+                title = "Create playlist",
+                initialValue = "",
+                confirmLabel = "Create",
+                onConfirm = { name ->
+                    val err = viewModel.createPlaylist(name, pendingSongForNewPlaylist)
+                    if (err == null) pendingSongForNewPlaylist = null
+                    err
+                },
+                onDismiss = {
+                    pendingSongForNewPlaylist = null
+                    showCreatePlaylistDialog = false
+                }
+            )
+        }
+
+        renamePlaylistTarget?.let { target ->
+            PlaylistNameDialog(
+                p = p,
+                title = "Rename playlist",
+                initialValue = target.name,
+                confirmLabel = "Save",
+                onConfirm = { newName -> viewModel.renamePlaylist(target.id, newName) },
+                onDismiss = { renamePlaylistTarget = null }
+            )
+        }
+
+        deletePlaylistTarget?.let { target ->
+            AlertDialog(
+                onDismissRequest = { deletePlaylistTarget = null },
+                containerColor = p.panel,
+                titleContentColor = p.text,
+                textContentColor = p.text,
+                title = { Text("Delete playlist?", fontWeight = FontWeight.Bold) },
+                text = { Text("Remove \"${target.name}\" from your playlists? Your audio files on the device will not be deleted.") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            viewModel.deletePlaylist(target.id)
+                            deletePlaylistTarget = null
+                        }
+                    ) {
+                        Text("Delete", color = p.accent)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { deletePlaylistTarget = null }) {
+                        Text("Cancel", color = p.muted)
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SongOverflowMenuItems(
+    song: Song,
+    uiState: SonicUiState,
+    queueContext: List<Song>,
+    viewModel: SonicMusicViewModel,
+    onDismiss: () -> Unit
+) {
+    val inPlaylistDetail = uiState.selectedTab == LibraryTab.PLAYLISTS && uiState.selectedPlaylistId != null
+    DropdownMenuItem(
+        text = {
+            Text(
+                if (uiState.favorites.contains(song.id)) {
+                    "Remove from favourites"
+                } else {
+                    "Add to favourites"
+                }
+            )
+        },
+        onClick = {
+            viewModel.toggleFavorite(song.id)
+            onDismiss()
+        }
+    )
+    DropdownMenuItem(
+        text = { Text("Add to playlist") },
+        onClick = {
+            onDismiss()
+            viewModel.openPlaylistPicker(song)
+        }
+    )
+    if (inPlaylistDetail && uiState.selectedPlaylistId != null) {
+        DropdownMenuItem(
+            text = { Text("Remove from this playlist") },
+            onClick = {
+                viewModel.removeSongFromPlaylist(uiState.selectedPlaylistId, song.id)
+                onDismiss()
+            }
+        )
+    }
+    DropdownMenuItem(
+        text = { Text("Play now") },
+        onClick = {
+            viewModel.playSong(song, queueContext)
+            onDismiss()
+        }
+    )
+    DropdownMenuItem(
+        text = { Text("Play next") },
+        onClick = {
+            viewModel.playNext(song)
+            onDismiss()
+        }
+    )
+    DropdownMenuItem(
+        text = { Text("Add to queue") },
+        onClick = {
+            viewModel.addToQueue(song)
+            onDismiss()
+        }
+    )
+    DropdownMenuItem(
+        text = { Text("Song details") },
+        onClick = {
+            onDismiss()
+            viewModel.openSongDetails(song)
+        }
+    )
+}
+
+@Composable
+private fun PlaylistsOverview(
+    p: SonicPalette,
+    uiState: SonicUiState,
+    songs: List<Song>,
+    expandedMenuPlaylistId: String?,
+    onOpenFavourites: () -> Unit,
+    onOpenPlaylist: (UserPlaylist) -> Unit,
+    onCreatePlaylist: () -> Unit,
+    onOpenPlaylistMenu: (UserPlaylist) -> Unit,
+    onDismissPlaylistMenu: () -> Unit,
+    onPlayPlaylist: (List<Song>) -> Unit,
+    onShufflePlaylist: (List<Song>) -> Unit,
+    onRenamePlaylist: (UserPlaylist) -> Unit,
+    onDeletePlaylist: (UserPlaylist) -> Unit
+) {
+    val songsById = remember(songs) { songs.associateBy { it.id } }
+    val favCount = remember(uiState.favorites, songsById) {
+        uiState.favorites.count { songsById.containsKey(it) }
+    }
+    val filteredPlaylists = remember(uiState.playlists, uiState.searchQuery) {
+        if (uiState.searchQuery.isBlank()) uiState.playlists
+        else uiState.playlists.filter { it.name.contains(uiState.searchQuery, ignoreCase = true) }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+    ) {
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "${1 + filteredPlaylists.size} PLAYLISTS",
+                    color = p.muted,
+                    fontSize = 11.sp,
+                    letterSpacing = 1.4.sp
+                )
+                TextButton(
+                    onClick = onCreatePlaylist,
+                    modifier = Modifier.testTag("new_playlist_button")
+                ) {
+                    Icon(
+                        imageVector = SonicIcons.Add,
+                        contentDescription = null,
+                        tint = p.accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("New playlist", color = p.accent, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+
+        if (uiState.searchQuery.isBlank() || "Favourites".contains(uiState.searchQuery, ignoreCase = true)) {
+            item(key = SonicMusicViewModel.FAVOURITES_PLAYLIST_ID) {
+                CollectionRow(
+                    p = p,
+                    title = "Favourites",
+                    subtitle = "$favCount ${if (favCount == 1) "song" else "songs"}",
+                    icon = SonicIcons.FavoriteFilled,
+                    iconTint = p.accent,
+                    onClick = onOpenFavourites
+                )
+            }
+        }
+
+        items(filteredPlaylists, key = { it.id }) { playlist ->
+            val playlistSongs = remember(playlist, songsById) {
+                playlist.songIds.mapNotNull { songsById[it] }
+            }
+            CollectionRow(
+                p = p,
+                title = playlist.name,
+                subtitle = "${playlistSongs.size} ${if (playlistSongs.size == 1) "song" else "songs"}",
+                icon = SonicIcons.QueueMusic,
+                iconTint = p.text,
+                onClick = { onOpenPlaylist(playlist) },
+                trailingAction = {
+                    Box {
+                        IconButton(onClick = { onOpenPlaylistMenu(playlist) }) {
+                            Icon(
+                                imageVector = SonicIcons.MoreVert,
+                                contentDescription = "Options for ${playlist.name}",
+                                tint = p.muted
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = expandedMenuPlaylistId == playlist.id,
+                            onDismissRequest = onDismissPlaylistMenu
+                        ) {
+                            if (playlistSongs.isNotEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text("Play") },
+                                    onClick = { onPlayPlaylist(playlistSongs) }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Shuffle") },
+                                    onClick = { onShufflePlaylist(playlistSongs) }
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("Rename") },
+                                onClick = { onRenamePlaylist(playlist) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Delete", color = p.accent) },
+                                onClick = { onDeletePlaylist(playlist) }
+                            )
+                        }
+                    }
+                }
+            )
+        }
+
+        if (uiState.playlists.isEmpty()) {
+            item {
+                EmptyCard(
+                    p = p,
+                    title = "Build your playlists",
+                    message = "Create custom playlists to organise albums, moods, or workouts.",
+                    actionLabel = "Create playlist",
+                    action = onCreatePlaylist
+                )
             }
         }
     }
 }
 
 @Composable
-private fun SongRow(p: Palette, context: Context, song: Song, active: Boolean, onClick: () -> Unit, onMenu: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (active) p.raised else p.bg).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        AlbumArt(context, song, Modifier.size(54.dp).clip(RoundedCornerShape(9.dp)))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(song.title, color = p.text, fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(song.artist.ifBlank { "Unknown artist" }, color = p.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Text(time(song.duration), color = p.muted, fontSize = 11.sp)
-        Box {
-            TextButton(onClick = onMenu, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("⋮", color = p.muted, fontSize = 22.sp) }
-        }
-    }
-}
-
-@Composable
-private fun AlbumArt(context: Context, song: Song, modifier: Modifier = Modifier) {
-    var bytes by remember(song.id) { mutableStateOf<ByteArray?>(null) }
-    LaunchedEffect(song.id) { bytes = withContext(Dispatchers.IO) { try { val r = MediaMetadataRetriever(); r.setDataSource(context, song.uri); val b = r.embeddedPicture; r.release(); b } catch (_: Exception) { null } } }
-    val bitmap = remember(bytes) { bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } }
-    if (bitmap != null) Image(bitmap.asImageBitmap(), contentDescription = "${song.album} artwork", modifier = modifier)
-    else Box(modifier.background(paleArtColor(song.id)), contentAlignment = Alignment.Center) { Text("♫", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold) }
-}
-private fun paleArtColor(id: Long) = listOf(Color(0xFFBD2630), Color(0xFF475D83), Color(0xFF79609A), Color(0xFFAD7040))[((id % 4L).toInt())]
-
-@Composable
-private fun MiniPlayer(p: Palette, context: Context, song: Song, playing: Boolean, position: Long, duration: Long, onOpen: () -> Unit, onToggle: () -> Unit, onNext: () -> Unit) {
-    Surface(color = p.raised, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).clickable(onClick = onOpen)) {
-        Column {
-            Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                AlbumArt(context, song, Modifier.size(46.dp).clip(RoundedCornerShape(8.dp)))
-                Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { Text(song.title, color = p.text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(song.artist, color = p.muted, fontSize = 11.sp) }
-                TextButton(onClick = onToggle) { Text(if (playing) "Ⅱ" else "▶", color = p.accent, fontSize = 22.sp) }
-                TextButton(onClick = onNext) { Text("▶|", color = p.text, fontSize = 17.sp) }
+private fun FoldersBrowser(
+    p: SonicPalette,
+    context: Context,
+    uiState: SonicUiState,
+    sortedSongs: List<Song>,
+    songMenuTargetId: Long?,
+    onToggleTreeMode: () -> Unit,
+    onOpenFlatFolder: (String) -> Unit,
+    onEnterTreeNode: (String) -> Unit,
+    onNavigateTreeUp: () -> Unit,
+    onPlaySong: (Song, List<Song>) -> Unit,
+    onShuffleSongs: (List<Song>) -> Unit,
+    onSongMenu: (Song) -> Unit,
+    onDismissSongMenu: () -> Unit,
+    songMenuContent: @Composable (Song) -> Unit
+) {
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = !uiState.folderTreeMode,
+                    onClick = { if (uiState.folderTreeMode) onToggleTreeMode() },
+                    label = { Text("All folders") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = p.accent,
+                        selectedLabelColor = Color.White,
+                        labelColor = p.muted
+                    ),
+                    modifier = Modifier.testTag("folders_flat_chip")
+                )
+                FilterChip(
+                    selected = uiState.folderTreeMode,
+                    onClick = { if (!uiState.folderTreeMode) onToggleTreeMode() },
+                    label = { Text("Browse tree") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = p.accent,
+                        selectedLabelColor = Color.White,
+                        labelColor = p.muted
+                    ),
+                    modifier = Modifier.testTag("folders_tree_chip")
+                )
             }
-            LinearProgressIndicator(progress = { if (duration > 0) position.toFloat() / duration else 0f }, modifier = Modifier.fillMaxWidth().height(3.dp), color = p.accent, trackColor = p.line)
+            if (uiState.folderTreeMode && uiState.folderTreePath.isNotEmpty()) {
+                TextButton(onClick = onNavigateTreeUp) {
+                    Icon(
+                        imageVector = SonicIcons.ArrowBack,
+                        contentDescription = null,
+                        tint = p.accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Up", color = p.accent)
+                }
+            }
         }
-    }
-}
 
-@Composable
-private fun NowPlaying(p: Palette, context: Context, song: Song, playing: Boolean, position: Long, duration: Long, onClose: () -> Unit, onToggle: () -> Unit, onPrev: () -> Unit, onNext: () -> Unit, onSeek: (Long) -> Unit) {
-    Column(Modifier.fillMaxSize().background(p.bg).padding(horizontal = 24.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text("⌄", color = p.text, fontSize = 30.sp, modifier = Modifier.clickable(onClick = onClose)); Text("NOW PLAYING", color = p.muted, letterSpacing = 2.sp, fontSize = 11.sp); Text("⋮", color = p.text, fontSize = 25.sp) }
-        AlbumArt(context, song, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(22.dp)))
-        Column(Modifier.fillMaxWidth()) {
-            Text(song.title, color = p.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(song.artist, color = p.muted, fontSize = 15.sp)
-            Slider(value = if (duration > 0) position.coerceIn(0L, duration).toFloat() else 0f, onValueChange = { onSeek(it.toLong()) }, valueRange = 0f..duration.coerceAtLeast(1L).toFloat(), colors = SliderDefaults.colors(thumbColor = p.accent, activeTrackColor = p.accent))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(time(position), color = p.muted, fontSize = 11.sp); Text(time(duration), color = p.muted, fontSize = 11.sp) }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                Text("|◀", color = p.text, fontSize = 25.sp, modifier = Modifier.clickable(onClick = onPrev))
-                Surface(color = p.accent, shape = CircleShape, modifier = Modifier.size(70.dp).clickable(onClick = onToggle)) { Box(contentAlignment = Alignment.Center) { Text(if (playing) "Ⅱ" else "▶", color = Color.White, fontSize = 27.sp) } }
-                Text("▶|", color = p.text, fontSize = 25.sp, modifier = Modifier.clickable(onClick = onNext))
+        if (!uiState.folderTreeMode) {
+            val groupedFolders = remember(sortedSongs, uiState.searchQuery) {
+                sortedSongs
+                    .groupBy { it.folder }
+                    .entries
+                    .map { (folderPath, groupSongs) ->
+                        val sample = groupSongs.first()
+                        Triple(folderPath, sample.folderName, sample.relativePath to groupSongs.size)
+                    }
+                    .filter { (_, name, meta) ->
+                        uiState.searchQuery.isBlank() ||
+                            name.contains(uiState.searchQuery, ignoreCase = true) ||
+                            meta.first.contains(uiState.searchQuery, ignoreCase = true)
+                    }
+                    .sortedBy { it.second.lowercase() }
+            }
+
+            if (groupedFolders.isEmpty()) {
+                EmptyCard(
+                    p = p,
+                    title = "No matching folders",
+                    message = "Try a different search term.",
+                    modifier = Modifier.padding(18.dp),
+                    showAction = false
+                ) {}
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+                ) {
+                    items(groupedFolders, key = { it.first }) { (folderPath, name, meta) ->
+                        val (relPath, count) = meta
+                        CollectionRow(
+                            p = p,
+                            title = name,
+                            subtitle = "$count ${if (count == 1) "song" else "songs"} • $relPath",
+                            icon = SonicIcons.Folder,
+                            onClick = { onOpenFlatFolder(folderPath) }
+                        )
+                    }
+                }
+            }
+        } else {
+            val breadcrumbLabel = if (uiState.folderTreePath.isEmpty()) {
+                "Storage"
+            } else {
+                "Storage > " + uiState.folderTreePath.replace("/", " > ")
+            }
+            val (subdirs, directSongs) = remember(sortedSongs, uiState.folderTreePath, uiState.searchQuery) {
+                val (dirs, tracks) = LibraryRepository.computeFolderTreeChildren(
+                    songs = sortedSongs,
+                    currentPathPrefix = uiState.folderTreePath
+                )
+                val filteredDirs = if (uiState.searchQuery.isBlank()) dirs else dirs.filter {
+                    it.name.contains(uiState.searchQuery, ignoreCase = true) ||
+                        it.path.contains(uiState.searchQuery, ignoreCase = true)
+                }
+                val filteredTracks = SonicMusicViewModel.filterSongs(tracks, uiState.searchQuery)
+                filteredDirs to filteredTracks
+            }
+
+            val branchSongs = remember(sortedSongs, uiState.folderTreePath) {
+                val prefix = uiState.folderTreePath.trim('/')
+                if (prefix.isEmpty()) sortedSongs
+                else sortedSongs.filter {
+                    val rel = it.relativePath.trim('/')
+                    rel == prefix || rel.startsWith("$prefix/")
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = breadcrumbLabel,
+                    color = p.muted,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (branchSongs.isNotEmpty()) {
+                    TextButton(onClick = { onShuffleSongs(branchSongs) }) {
+                        Text("Shuffle folder", color = p.accent, fontSize = 12.sp)
+                    }
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(subdirs, key = { "dir_${it.path}" }) { subdir ->
+                    CollectionRow(
+                        p = p,
+                        title = subdir.name,
+                        subtitle = "${subdir.songCount} ${if (subdir.songCount == 1) "song" else "songs"}",
+                        icon = SonicIcons.Folder,
+                        onClick = { onEnterTreeNode(subdir.path) }
+                    )
+                }
+                items(directSongs, key = { "song_${it.id}" }) { song ->
+                    SongRow(
+                        p = p,
+                        context = context,
+                        song = song,
+                        active = uiState.currentSong?.id == song.id,
+                        isFavorite = uiState.favorites.contains(song.id),
+                        onClick = { onPlaySong(song, directSongs) },
+                        onMenu = { onSongMenu(song) },
+                        menuExpanded = songMenuTargetId == song.id,
+                        onDismissMenu = onDismissSongMenu,
+                        menuContent = { songMenuContent(song) }
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun CollectionRow(p: Palette, title: String, subtitle: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(12.dp)).background(p.panel).clickable(onClick = onClick).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(46.dp).clip(RoundedCornerShape(9.dp)).background(p.raised), contentAlignment = Alignment.Center) { Text("♫", color = p.accent, fontSize = 23.sp) }
-        Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(title, color = p.text, fontWeight = FontWeight.SemiBold); Text(subtitle, color = p.muted, fontSize = 12.sp) }; Text("›", color = p.muted, fontSize = 24.sp)
+private fun TrackListSection(
+    p: SonicPalette,
+    context: Context,
+    uiState: SonicUiState,
+    visibleSongs: List<Song>,
+    songMenuTargetId: Long?,
+    onBack: () -> Unit,
+    onPlaySong: (Song) -> Unit,
+    onShuffleContext: () -> Unit,
+    onSongMenu: (Song) -> Unit,
+    onDismissSongMenu: () -> Unit,
+    songMenuContent: @Composable (Song) -> Unit
+) {
+    val sectionTitle = when {
+        uiState.selectedTab == LibraryTab.PLAYLISTS && uiState.selectedPlaylistId == SonicMusicViewModel.FAVOURITES_PLAYLIST_ID ->
+            "FAVOURITES"
+        uiState.selectedTab == LibraryTab.PLAYLISTS && uiState.selectedPlaylistId != null ->
+            uiState.playlists.firstOrNull { it.id == uiState.selectedPlaylistId }?.name?.uppercase() ?: "PLAYLIST"
+        uiState.selectedAlbum != null -> uiState.selectedAlbum.uppercase()
+        uiState.selectedArtist != null -> uiState.selectedArtist.uppercase()
+        uiState.selectedFolder != null ->
+            LibraryRepository.formatRelativePath(uiState.selectedFolder).uppercase()
+        else -> "${visibleSongs.size} TRACKS"
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                if (uiState.hasSubSelection) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .testTag("collection_back_button")
+                    ) {
+                        Icon(
+                            imageVector = SonicIcons.ArrowBack,
+                            contentDescription = "Back",
+                            tint = p.accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
+                }
+                Column {
+                    Text(
+                        text = sectionTitle,
+                        color = p.muted,
+                        fontSize = 11.sp,
+                        letterSpacing = 1.4.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (uiState.hasSubSelection) {
+                        Text(
+                            text = "${visibleSongs.size} ${if (visibleSongs.size == 1) "track" else "tracks"}",
+                            color = p.muted,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            }
+
+            if (visibleSongs.isNotEmpty() && uiState.hasSubSelection) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { onPlaySong(visibleSongs.first()) }) {
+                        Text("Play all", color = p.text, fontSize = 12.sp)
+                    }
+                    TextButton(onClick = onShuffleContext) {
+                        Text("Shuffle", color = p.accent, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        if (visibleSongs.isEmpty()) {
+            val emptyMessage = when {
+                uiState.selectedTab == LibraryTab.PLAYLISTS &&
+                    uiState.selectedPlaylistId == SonicMusicViewModel.FAVOURITES_PLAYLIST_ID ->
+                    "Add songs to favourites from the three-dot menu or Now Playing."
+                uiState.selectedTab == LibraryTab.PLAYLISTS ->
+                    "Add songs to this playlist from any track's three-dot menu."
+                else -> "No matching songs found."
+            }
+            EmptyCard(
+                p = p,
+                title = "Nothing here yet",
+                message = emptyMessage,
+                modifier = Modifier.padding(18.dp),
+                showAction = false
+            ) {}
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                items(visibleSongs, key = { it.id }) { song ->
+                    SongRow(
+                        p = p,
+                        context = context,
+                        song = song,
+                        active = uiState.currentSong?.id == song.id,
+                        isFavorite = uiState.favorites.contains(song.id),
+                        onClick = { onPlaySong(song) },
+                        onMenu = { onSongMenu(song) },
+                        menuExpanded = songMenuTargetId == song.id,
+                        onDismissMenu = onDismissSongMenu,
+                        menuContent = { songMenuContent(song) }
+                    )
+                }
+            }
+        }
     }
 }
 
-@Composable
-private fun EmptyCard(p: Palette, title: String, message: String, modifier: Modifier = Modifier, action: () -> Unit) {
-    Column(modifier.fillMaxWidth().padding(top = 10.dp), horizontalAlignment = Alignment.Start) {
-        Surface(color = p.panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(22.dp)) { Text(title, color = p.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(8.dp)); Text(message, color = p.muted, fontSize = 14.sp); Spacer(Modifier.height(12.dp)); TextButton(onClick = action) { Text("Refresh / Continue", color = p.accent) } } }
+private fun audioPermission(): String =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Manifest.permission.READ_MEDIA_AUDIO
+    } else {
+        Manifest.permission.READ_EXTERNAL_STORAGE
     }
-}
 
-private fun audioPermission(): String = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-private fun scanSongs(resolver: ContentResolver): List<Song> {
-    val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-    val columns = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM, MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.DATA)
-    val result = mutableListOf<Song>()
-    resolver.query(collection, columns, "${MediaStore.Audio.Media.IS_MUSIC} != 0", null, "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC")?.use { c ->
-        val idCol=c.getColumnIndexOrThrow(MediaStore.Audio.Media._ID); val titleCol=c.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE); val artistCol=c.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST); val albumCol=c.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM); val durationCol=c.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION); val dataCol=c.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
-        while (c.moveToNext()) { val id=c.getLong(idCol); val d=c.getLong(durationCol); if (d>0L) { val path=c.getString(dataCol) ?: ""; result += Song(id,c.getString(titleCol) ?: "Unknown title",c.getString(artistCol)?.takeUnless { it=="<unknown>" } ?: "",c.getString(albumCol)?.takeUnless { it=="<unknown>" } ?: "",d,ContentUris.withAppendedId(collection,id),path.substringBeforeLast('/', "Internal storage")) } }
+private fun requiredPermissions(): Array<String> =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        arrayOf(
+            Manifest.permission.READ_MEDIA_AUDIO,
+            Manifest.permission.POST_NOTIFICATIONS
+        )
+    } else {
+        arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
     }
-    return result
-}
-private fun time(ms: Long): String { val sec=(ms.coerceAtLeast(0L)/1000L).toInt(); return String.format(Locale.getDefault(), "%d:%02d", sec/60, sec%60) }
+
+private fun hasAudioPermission(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, audioPermission()) == PackageManager.PERMISSION_GRANTED
+
+private fun hasLegacyWritePermission(context: Context): Boolean =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        true
+    } else {
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.WRITE_EXTERNAL_STORAGE
+        ) == PackageManager.PERMISSION_GRANTED
+    }
