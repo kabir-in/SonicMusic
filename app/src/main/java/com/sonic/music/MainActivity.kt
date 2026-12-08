@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -30,10 +31,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import android.graphics.BitmapFactory
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,7 +87,6 @@ private fun SonicMusicScreen(resolver: ContentResolver) {
     var error by remember { mutableStateOf<String?>(null) }
     var sortMenu by remember { mutableStateOf(false) }
     var sortMode by remember { mutableStateOf("Name") }
-    var songMenu by remember { mutableStateOf<Song?>(null) }
     var selectedAlbum by remember { mutableStateOf<String?>(null) }
     var selectedArtist by remember { mutableStateOf<String?>(null) }
     var selectedFolder by remember { mutableStateOf<String?>(null) }
@@ -146,17 +149,16 @@ private fun SonicMusicScreen(resolver: ContentResolver) {
 
     MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = SonicRed, background = p.bg, surface = p.panel, onSurface = p.text) else lightColorScheme(primary = SonicRed, background = p.bg, surface = p.panel, onSurface = p.text)) {
         Column(Modifier.fillMaxSize().background(p.bg).statusBarsPadding().navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(R.drawable.sonic_logo), contentDescription = "Sonic logo", modifier = Modifier.size(42.dp))
-                    Spacer(Modifier.width(10.dp)); Text("SONIC", color = p.text, fontWeight = FontWeight.Black, letterSpacing = 4.sp, fontSize = 19.sp)
+            Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("SONIC", color = p.text, fontWeight = FontWeight.ExtraBold, letterSpacing = 5.sp, fontSize = 20.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = { scanKey++ }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
+                    Text("Refresh", color = p.accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { scanKey++ }) { Text("Refresh", color = p.accent) }
-                    TextButton(onClick = { dark = !dark; prefs.edit().putBoolean("dark_theme", dark).apply() }) { Text(if (dark) "☼" else "☾", color = p.text, fontSize = 22.sp) }
+                IconButton(onClick = { dark = !dark; prefs.edit().putBoolean("dark_theme", dark).apply() }, modifier = Modifier.size(42.dp)) {
+                    SonicIcon(if (dark) "sun" else "moon", p.text, Modifier.size(21.dp))
                 }
             }
-            Text("Your music. Your way.", color = p.text, fontSize = 27.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            Text("Your music.", color = p.text, fontSize = 29.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 22.dp, end = 20.dp, top = 12.dp, bottom = 13.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 LibraryTab.values().forEach { item ->
                     Column(Modifier.clickable { tab = item; selectedAlbum = null; selectedArtist = null; selectedFolder = null }.padding(horizontal = 9.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -166,17 +168,19 @@ private fun SonicMusicScreen(resolver: ContentResolver) {
                 }
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Surface(color = p.panel, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f)) {
-                    Row(Modifier.padding(horizontal = 13.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("⌕", color = p.muted, fontSize = 22.sp); Spacer(Modifier.width(8.dp))
-                        BasicTextField(value = search, onValueChange = { search = it }, singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = p.text, fontSize = 14.sp), modifier = Modifier.weight(1f), decorationBox = { inner -> if (search.isEmpty()) Text("Search songs, artists, albums", color = p.muted, fontSize = 14.sp); inner() })
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(color = p.panel, shape = RoundedCornerShape(13.dp), modifier = Modifier.weight(1f).height(52.dp)) {
+                    Row(Modifier.padding(start = 15.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        BasicTextField(value = search, onValueChange = { search = it }, singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = p.text, fontSize = 14.sp), modifier = Modifier.weight(1f), decorationBox = { inner -> if (search.isEmpty()) Text("Search songs, artists, albums", color = p.muted, fontSize = 13.sp, maxLines = 1); inner() })
+                        Spacer(Modifier.width(8.dp))
+                        SonicIcon("search", p.muted, Modifier.size(20.dp))
                     }
                 }
-                Spacer(Modifier.width(8.dp))
-                TextButton(onClick = { if (songs.isNotEmpty()) { val s = songs.shuffled().first(); playSong(s) } }) { Text("⤨", color = p.accent, fontSize = 22.sp) }
+                IconButton(onClick = { if (songs.isNotEmpty()) playSong(songs.shuffled().first()) }, modifier = Modifier.size(42.dp)) {
+                    SonicIcon("shuffle", p.accent, Modifier.size(22.dp))
+                }
                 Box {
-                    TextButton(onClick = { sortMenu = true }) { Text("↕", color = p.text, fontSize = 22.sp) }
+                    IconButton(onClick = { sortMenu = true }, modifier = Modifier.size(42.dp)) { SonicIcon("sort", p.text, Modifier.size(22.dp)) }
                     DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                         listOf("Name", "Artist", "Duration", "Recently added").forEach { option -> DropdownMenuItem(text = { Text("Sort by $option") }, onClick = { sortMode = option; sortMenu = false }) }
                     }
@@ -208,24 +212,19 @@ private fun SonicMusicScreen(resolver: ContentResolver) {
                     if (shown.isEmpty()) EmptyCard(p, "Nothing here yet", if (tab == LibraryTab.PLAYLISTS) "Add songs to favourites from the three-dot menu." else "No matching songs found.", Modifier.padding(18.dp)) {}
                     else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         items(shown, key = { it.id }) { song ->
-                            SongRow(p, context, song, current?.id == song.id, onClick = { playSong(song) }, onMenu = { songMenu = song })
+                            SongRow(
+                                p, context, song, current?.id == song.id, favorites.contains(song.id.toString()),
+                                onClick = { playSong(song) },
+                                onFavorite = { val id = song.id.toString(); saveFavorites(if (favorites.contains(id)) favorites - id else favorites + id) },
+                                onPlayNow = { playSong(song) },
+                                onPlayNext = { val item = MediaItem.fromUri(song.uri); val idx = (player.currentMediaItemIndex + 1).coerceAtLeast(0); if (player.mediaItemCount == 0) playSong(song) else player.addMediaItem(idx, item) }
+                            )
                         }
                     }
                 }
             }
             current?.let { song ->
                 MiniPlayer(p, context, song, playing, position, duration, onOpen = { showNowPlaying = true }, onToggle = { if (player.isPlaying) player.pause() else player.play() }, onNext = { player.seekToNextMediaItem() })
-            }
-            Text("AD-FREE  •  OFFLINE  •  YOUR MUSIC", color = p.muted, fontSize = 10.sp, letterSpacing = 1.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 10.dp))
-        }
-
-        songMenu?.let { song ->
-            var expanded by remember(song) { mutableStateOf(true) }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false; songMenu = null }) {
-                DropdownMenuItem(text = { Text(if (favorites.contains(song.id.toString())) "Remove from favourites" else "Add to favourites") }, onClick = { val id = song.id.toString(); saveFavorites(if (favorites.contains(id)) favorites - id else favorites + id); songMenu = null })
-                DropdownMenuItem(text = { Text("Play now") }, onClick = { playSong(song); songMenu = null })
-                DropdownMenuItem(text = { Text("Play next") }, onClick = { val item = MediaItem.fromUri(song.uri); val idx = (player.currentMediaItemIndex + 1).coerceAtLeast(0); if (player.mediaItemCount == 0) playSong(song) else player.addMediaItem(idx, item); songMenu = null })
-                DropdownMenuItem(text = { Text("Song details") }, onClick = { songMenu = null })
             }
         }
         if (showNowPlaying && current != null) {
@@ -236,18 +235,100 @@ private fun SonicMusicScreen(resolver: ContentResolver) {
     }
 }
 
+
 @Composable
-private fun SongRow(p: Palette, context: Context, song: Song, active: Boolean, onClick: () -> Unit, onMenu: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (active) p.raised else p.bg).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        AlbumArt(context, song, Modifier.size(54.dp).clip(RoundedCornerShape(9.dp)))
+private fun SonicIcon(name: String, tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = (size.minDimension * 0.095f).coerceAtLeast(1.6f)
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float, sw: Float = stroke) {
+            drawLine(tint, Offset(x1 * w, y1 * h), Offset(x2 * w, y2 * h), sw, cap = StrokeCap.Round)
+        }
+        when (name) {
+            "search" -> {
+                drawCircle(tint, radius = w * 0.29f, center = Offset(w * 0.42f, h * 0.40f), style = Stroke(stroke))
+                line(0.63f, 0.63f, 0.91f, 0.91f)
+            }
+            "shuffle" -> {
+                line(0.12f, 0.28f, 0.78f, 0.76f)
+                line(0.12f, 0.76f, 0.78f, 0.28f)
+                line(0.62f, 0.28f, 0.84f, 0.28f); line(0.84f, 0.28f, 0.84f, 0.49f)
+                line(0.62f, 0.76f, 0.84f, 0.76f); line(0.84f, 0.76f, 0.84f, 0.55f)
+                line(0.73f, 0.17f, 0.85f, 0.28f); line(0.73f, 0.39f, 0.85f, 0.28f)
+                line(0.73f, 0.65f, 0.85f, 0.76f); line(0.73f, 0.87f, 0.85f, 0.76f)
+            }
+            "sort" -> {
+                line(0.28f, 0.15f, 0.28f, 0.83f); line(0.15f, 0.31f, 0.28f, 0.15f); line(0.41f, 0.31f, 0.28f, 0.15f)
+                line(0.72f, 0.85f, 0.72f, 0.17f); line(0.59f, 0.69f, 0.72f, 0.85f); line(0.85f, 0.69f, 0.72f, 0.85f)
+            }
+            "more" -> {
+                drawCircle(tint, w * 0.075f, Offset(w * 0.5f, h * 0.22f))
+                drawCircle(tint, w * 0.075f, Offset(w * 0.5f, h * 0.5f))
+                drawCircle(tint, w * 0.075f, Offset(w * 0.5f, h * 0.78f))
+            }
+            "sun" -> {
+                drawCircle(tint, w * 0.22f, Offset(w * 0.5f, h * 0.5f), style = Stroke(stroke))
+                for (i in 0 until 8) {
+                    val a = i * (Math.PI / 4.0)
+                    val x1 = 0.5f + kotlin.math.cos(a).toFloat() * 0.34f
+                    val y1 = 0.5f + kotlin.math.sin(a).toFloat() * 0.34f
+                    val x2 = 0.5f + kotlin.math.cos(a).toFloat() * 0.46f
+                    val y2 = 0.5f + kotlin.math.sin(a).toFloat() * 0.46f
+                    line(x1, y1, x2, y2)
+                }
+            }
+            "moon" -> {
+                val path = Path().apply {
+                    moveTo(w * 0.72f, h * 0.12f)
+                    cubicTo(w * 0.30f, h * 0.12f, w * 0.18f, h * 0.78f, w * 0.70f, h * 0.88f)
+                    cubicTo(w * 0.43f, h * 0.64f, w * 0.45f, h * 0.32f, w * 0.72f, h * 0.12f)
+                }
+                drawPath(path, tint, style = Stroke(stroke, cap = StrokeCap.Round))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SongRow(
+    p: Palette,
+    context: Context,
+    song: Song,
+    active: Boolean,
+    isFavorite: Boolean,
+    onClick: () -> Unit,
+    onFavorite: () -> Unit,
+    onPlayNow: () -> Unit,
+    onPlayNext: () -> Unit
+) {
+    var menuExpanded by remember(song.id) { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp))
+            .background(if (active) p.raised else p.bg)
+            .clickable(onClick = onClick)
+            .padding(start = 4.dp, end = 0.dp, top = 7.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        AlbumArt(context, song, Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(song.title, color = p.text, fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(song.title, color = p.text, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(3.dp))
             Text(song.artist.ifBlank { "Unknown artist" }, color = p.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text(time(song.duration), color = p.muted, fontSize = 11.sp)
-        Box {
-            TextButton(onClick = onMenu, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("⋮", color = p.muted, fontSize = 22.sp) }
+        Spacer(Modifier.width(8.dp))
+        Text(time(song.duration), color = p.muted, fontSize = 11.sp, modifier = Modifier.widthIn(min = 34.dp))
+        Box(Modifier.width(42.dp), contentAlignment = Alignment.CenterEnd) {
+            IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(40.dp)) {
+                SonicIcon("more", p.muted, Modifier.size(20.dp))
+            }
+            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                DropdownMenuItem(text = { Text(if (isFavorite) "Remove from favourites" else "Add to favourites") }, onClick = { onFavorite(); menuExpanded = false })
+                DropdownMenuItem(text = { Text("Play now") }, onClick = { onPlayNow(); menuExpanded = false })
+                DropdownMenuItem(text = { Text("Play next") }, onClick = { onPlayNext(); menuExpanded = false })
+                DropdownMenuItem(text = { Text("Song details") }, onClick = { menuExpanded = false })
+            }
         }
     }
 }
