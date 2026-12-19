@@ -9,6 +9,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
@@ -33,6 +34,7 @@ class SonicPlaybackService : MediaSessionService() {
             val sessionCommands = connectionResult.availableSessionCommands
                 .buildUpon()
                 .add(COMMAND_PLAY_NEXT)
+                .add(COMMAND_SET_SHUFFLE_ORDER)
                 .build()
             return MediaSession.ConnectionResult.accept(
                 sessionCommands,
@@ -60,6 +62,17 @@ class SonicPlaybackService : MediaSessionService() {
                 } else {
                     Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
                 }
+            }
+            if (customCommand.customAction == ACTION_SET_SHUFFLE_ORDER) {
+                val player = session.player as? ExoPlayer
+                    ?: return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
+                val order = args.getIntArray(ShuffleCycleHelper.ARG_SHUFFLE_ORDER)
+                if (order == null || !ShuffleCycleHelper.isValidOrder(order, player.mediaItemCount)) {
+                    return Futures.immediateFuture(SessionResult(SessionError.ERROR_BAD_VALUE))
+                }
+                val seed = args.getLong(ShuffleCycleHelper.ARG_SHUFFLE_SEED, System.nanoTime())
+                player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order, seed))
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             return super.onCustomCommand(session, controller, customCommand, args)
         }
@@ -126,5 +139,7 @@ class SonicPlaybackService : MediaSessionService() {
     companion object {
         const val ACTION_PLAY_NEXT = "com.sonic.music.action.PLAY_NEXT"
         val COMMAND_PLAY_NEXT = SessionCommand(ACTION_PLAY_NEXT, Bundle.EMPTY)
+        const val ACTION_SET_SHUFFLE_ORDER = "com.sonic.music.action.SET_SHUFFLE_ORDER"
+        val COMMAND_SET_SHUFFLE_ORDER = SessionCommand(ACTION_SET_SHUFFLE_ORDER, Bundle.EMPTY)
     }
 }

@@ -2,6 +2,7 @@ package com.sonic.music.ui
 
 import android.app.Application
 import android.content.ComponentName
+import android.os.Bundle
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
@@ -29,6 +30,7 @@ import com.sonic.music.model.SortMode
 import com.sonic.music.model.UserPlaylist
 import com.sonic.music.playback.MediaItemMapper
 import com.sonic.music.playback.PlayNextQueueHelper
+import com.sonic.music.playback.ShuffleCycleHelper
 import com.sonic.music.playback.SonicPlaybackService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -878,6 +880,7 @@ class SonicMusicViewModel(application: Application) : AndroidViewModel(applicati
         prefs.setShuffleEnabled(true)
         controller.setMediaItems(items, randomStartIndex, 0L)
         controller.prepare()
+        requestShuffleCycleOrder(list.size, randomStartIndex)
         controller.play()
         val startedSong = list[randomStartIndex]
         _uiState.update {
@@ -909,7 +912,12 @@ class SonicMusicViewModel(application: Application) : AndroidViewModel(applicati
         if (controller.hasNextMediaItem()) {
             controller.seekToNextMediaItem()
         } else if (controller.mediaItemCount > 0) {
-            controller.seekToDefaultPosition(0)
+            controller.seekToDefaultPosition(
+                ShuffleCycleHelper.restartIndex(
+                    timeline = controller.currentTimeline,
+                    shuffleEnabled = controller.shuffleModeEnabled
+                )
+            )
         }
     }
 
@@ -933,6 +941,10 @@ class SonicMusicViewModel(application: Application) : AndroidViewModel(applicati
         val next = !(controller?.shuffleModeEnabled ?: _uiState.value.shuffleEnabled)
         playNextPendingCount = 0
         controller?.shuffleModeEnabled = next
+        if (next && controller != null && controller.mediaItemCount > 0) {
+            val currentIndex = controller.currentMediaItemIndex.coerceIn(0, controller.mediaItemCount - 1)
+            requestShuffleCycleOrder(controller.mediaItemCount, currentIndex)
+        }
         prefs.setShuffleEnabled(next)
         _uiState.update {
             it.copy(
@@ -940,6 +952,21 @@ class SonicMusicViewModel(application: Application) : AndroidViewModel(applicati
                 statusMessage = if (next) "Shuffle enabled" else "Shuffle disabled"
             )
         }
+    }
+
+    /** Sends a fresh complete shuffle cycle to the playback service for the active queue. */
+    private fun requestShuffleCycleOrder(count: Int, firstIndex: Int) {
+        val controller = mediaController ?: return
+        if (count <= 0) return
+        if (!controller.isSessionCommandAvailable(SonicPlaybackService.COMMAND_SET_SHUFFLE_ORDER)) return
+        val order = ShuffleCycleHelper.createOrder(
+            count = count,
+            first = firstIndex.coerceIn(0, count - 1)
+        )
+        controller.sendCustomCommand(
+            SonicPlaybackService.COMMAND_SET_SHUFFLE_ORDER,
+            ShuffleCycleHelper.orderBundle(order)
+        )
     }
 
     fun cycleRepeatMode() {
