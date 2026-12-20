@@ -328,7 +328,7 @@ fun SonicMusicScreen(viewModel: SonicMusicViewModel) {
                             modifier = Modifier
                                 .size(42.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFFFEFEFE))
+                                .background(p.raised)
                                 .clickable { showAboutDialog = true }
                                 .testTag("header_logo_about_button")
                         )
@@ -1165,7 +1165,7 @@ private fun FoldersBrowser(
                     label = { Text("All folders") },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = p.accent,
-                        selectedLabelColor = Color.White,
+                        selectedLabelColor = p.bg,
                         labelColor = p.muted
                     ),
                     modifier = Modifier.testTag("folders_flat_chip")
@@ -1176,7 +1176,7 @@ private fun FoldersBrowser(
                     label = { Text("Browse tree") },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = p.accent,
-                        selectedLabelColor = Color.White,
+                        selectedLabelColor = p.bg,
                         labelColor = p.muted
                     ),
                     modifier = Modifier.testTag("folders_tree_chip")

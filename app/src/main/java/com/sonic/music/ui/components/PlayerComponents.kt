@@ -60,6 +60,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -123,7 +125,7 @@ fun AlbumArt(
 }
 
 private fun paleArtColor(id: Long): Color =
-    listOf(Color(0xFFBD2630), Color(0xFF475D83), Color(0xFF79609A), Color(0xFFAD7040))[
+    listOf(Color(0xFF0E2A47), Color(0xFF123C63), Color(0xFF0A6E8A), Color(0xFF1B4D7A))[
         ((id.coerceAtLeast(0L) % 4L).toInt())
     ]
 
@@ -510,14 +512,37 @@ fun NowPlayingDialog(
                     .padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
-                AlbumArt(
-                    context = context,
-                    song = song,
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(22.dp))
-                )
+                        .aspectRatio(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    // A soft cyan light behind the artwork: the brand's glow, kept gentle.
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .scale(1.14f)
+                            .background(
+                                Brush.radialGradient(
+                                    listOf(
+                                        p.accent.copy(alpha = 0.18f),
+                                        p.accent.copy(alpha = 0.05f),
+                                        Color.Transparent
+                                    )
+                                ),
+                                CircleShape
+                            )
+                    )
+                    AlbumArt(
+                        context = context,
+                        song = song,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(22.dp))
+                    )
+                }
             }
 
             Column(
@@ -1520,7 +1545,7 @@ fun AboutSonicDialog(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFFFEFEFE))
+                        .background(p.raised)
                 )
                 Spacer(Modifier.width(14.dp))
                 Column {
