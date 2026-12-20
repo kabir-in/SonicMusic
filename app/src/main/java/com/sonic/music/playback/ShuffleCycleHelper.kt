@@ -20,6 +20,16 @@ object ShuffleCycleHelper {
         random: Random = Random.Default
     ): IntArray = ShuffleQueue(random).apply { start(count, first) }.order().toIntArray()
 
+    /**
+     * A random first song for a fresh cycle that is never [avoid] (the song that just played) when there is a
+     * choice, so a new cycle cannot open with an immediate repeat.
+     */
+    fun pickFirst(count: Int, avoid: Int? = null, random: Random = Random.Default): Int {
+        if (count <= 0) return 0
+        val pool = (0 until count).filter { it != avoid }
+        return (if (pool.isEmpty()) (0 until count).toList() else pool).random(random)
+    }
+
     /** True when [order] is a permutation of every queue index exactly once. */
     fun isValidOrder(order: IntArray?, itemCount: Int): Boolean {
         if (order == null || itemCount <= 0 || order.size != itemCount) return false

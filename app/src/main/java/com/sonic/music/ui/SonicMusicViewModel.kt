@@ -866,14 +866,20 @@ class SonicMusicViewModel(application: Application) : AndroidViewModel(applicati
 
     fun shufflePlay(queueContext: List<Song>) {
         val list = queueContext.ifEmpty { _uiState.value.songs }
-        if (list.isEmpty()) return
+        if (list.isEmpty()) {
+            _uiState.update { it.copy(statusMessage = "No songs to shuffle") }
+            return
+        }
         val controller = mediaController ?: run {
             _uiState.update { it.copy(statusMessage = "Player is still connecting…") }
             return
         }
         pendingPlayNextSongs.clear()
         playNextPendingCount = 0
-        val randomStartIndex = list.indices.random()
+        // Never open the new cycle with the song that is already playing (when there is another one).
+        val playingId = _uiState.value.currentSong?.id
+        val avoidIndex = list.indexOfFirst { it.id == playingId }.takeIf { it >= 0 }
+        val randomStartIndex = ShuffleCycleHelper.pickFirst(list.size, avoidIndex)
         lastKnownPlayerIndex = randomStartIndex
         val items = list.map { MediaItemMapper.toMediaItem(it) }
         controller.shuffleModeEnabled = true
@@ -912,12 +918,21 @@ class SonicMusicViewModel(application: Application) : AndroidViewModel(applicati
         if (controller.hasNextMediaItem()) {
             controller.seekToNextMediaItem()
         } else if (controller.mediaItemCount > 0) {
-            controller.seekToDefaultPosition(
-                ShuffleCycleHelper.restartIndex(
-                    timeline = controller.currentTimeline,
-                    shuffleEnabled = controller.shuffleModeEnabled
+            // End of a shuffle cycle: a fresh order, never opening with the song that just played.
+            val count = controller.mediaItemCount
+            val order = if (controller.shuffleModeEnabled) {
+                requestShuffleCycleOrder(count, ShuffleCycleHelper.pickFirst(count, controller.currentMediaItemIndex))
+            } else null
+            if (order != null) {
+                controller.seekToDefaultPosition(order.first())
+            } else {
+                controller.seekToDefaultPosition(
+                    ShuffleCycleHelper.restartIndex(
+                        timeline = controller.currentTimeline,
+                        shuffleEnabled = controller.shuffleModeEnabled
+                    )
                 )
-            )
+            }
         }
     }
 
@@ -954,11 +969,11 @@ class SonicMusicViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    /** Sends a fresh complete shuffle cycle to the playback service for the active queue. */
-    private fun requestShuffleCycleOrder(count: Int, firstIndex: Int) {
-        val controller = mediaController ?: return
-        if (count <= 0) return
-        if (!controller.isSessionCommandAvailable(SonicPlaybackService.COMMAND_SET_SHUFFLE_ORDER)) return
+    /** Sends a fresh complete shuffle cycle to the playback service for the active queue; returns its order. */
+    private fun requestShuffleCycleOrder(count: Int, firstIndex: Int): IntArray? {
+        val controller = mediaController ?: return null
+        if (count <= 0) return null
+        if (!controller.isSessionCommandAvailable(SonicPlaybackService.COMMAND_SET_SHUFFLE_ORDER)) return null
         val order = ShuffleCycleHelper.createOrder(
             count = count,
             first = firstIndex.coerceIn(0, count - 1)
@@ -967,6 +982,7 @@ class SonicMusicViewModel(application: Application) : AndroidViewModel(applicati
             SonicPlaybackService.COMMAND_SET_SHUFFLE_ORDER,
             ShuffleCycleHelper.orderBundle(order)
         )
+        return order
     }
 
     fun cycleRepeatMode() {

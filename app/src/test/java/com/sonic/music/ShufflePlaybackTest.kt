@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.sonic.music.playback.ShuffleCycleHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -139,6 +140,22 @@ class ShufflePlaybackTest {
         } finally {
             player.release()
         }
+    }
+
+    @Test
+    fun `a fresh cycle never opens with the song that just played`() {
+        repeat(200) { seed ->
+            val last = 3
+            val first = ShuffleCycleHelper.pickFirst(6, avoid = last, random = Random(seed))
+            assertTrue(first in 0 until 6)
+            assertNotEquals(last, first)
+            val order = ShuffleCycleHelper.createOrder(6, first = first, random = Random(seed))
+            assertEquals((0 until 6).toSet(), order.toSet())
+            assertEquals(first, order.first())
+        }
+        assertEquals(0, ShuffleCycleHelper.pickFirst(1, avoid = 0))
+        assertEquals(0, ShuffleCycleHelper.pickFirst(0, avoid = 0))
+        assertTrue(ShuffleCycleHelper.pickFirst(4) in 0 until 4)
     }
 
     @Test
