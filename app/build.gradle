@@ -31,6 +31,16 @@ android {
                 signingConfig signingConfigs.debugConfig
             }
         }
+        release {
+            // No release keystore is kept in this repository (and a password never is). Signing the
+            // release APK with the local debug key keeps it installable from GitHub Releases.
+            // Point this at your own keystore for store publishing.
+            signingConfig file("${rootDir}/debug.keystore").exists()
+                    ? signingConfigs.debugConfig
+                    : signingConfigs.debug
+            minifyEnabled false
+            shrinkResources false
+        }
     }
 
     buildFeatures {
